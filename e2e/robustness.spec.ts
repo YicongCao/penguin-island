@@ -78,6 +78,7 @@ test.describe('375px portrait', () => {
 test('键盘：Tab 聚焦画布，Space 开始，Enter 掷骰，方向+Enter 选路', async ({ page }) => {
   await gotoMenu(page);
   await focusCanvasByTab(page);
+  await expect(page.getByRole('application', { name: '企鹅岛棋盘' })).toBeFocused();
   await page.keyboard.press('Space');
   await waitForSnapshot(
     page,

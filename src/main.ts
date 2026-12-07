@@ -56,6 +56,7 @@ function launch(stage: Stage) {
   const canvas = renderer.domElement;
   canvas.id = 'voyage';
   canvas.tabIndex = 0;
+  canvas.setAttribute('role', 'application');
   canvas.setAttribute('aria-label', '企鹅岛棋盘');
   canvas.setAttribute('aria-describedby', 'voyage-keys');
   canvas.setAttribute('aria-keyshortcuts', 'Enter Space ArrowLeft ArrowRight ArrowUp ArrowDown V M');
