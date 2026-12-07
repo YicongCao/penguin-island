@@ -12,6 +12,7 @@ import {
   type MoveId,
   type NodeId,
   type PresetId,
+  type Ruleset,
 } from './index';
 import { BOARD_EDGES, NODE_IDS } from './board';
 import { EVENT_POOLS } from './events';
@@ -43,8 +44,9 @@ function playGame(
   preset: PresetId,
   seed: number,
   pickBranch: (state: GameState, available: readonly Choice[]) => MoveId,
+  ruleset?: Ruleset,
 ): PlaythroughSummary {
-  let state = createGame(preset, seed);
+  let state = createGame(preset, seed, ruleset);
   const rolls: number[] = [];
   const events: PlaythroughSummary['events'] = [];
   const snapshots: string[] = [serialize(state)];
@@ -443,7 +445,7 @@ describe('real playthroughs: wins, losses, ferry/air/marsh, and replayable saves
     const run = playGame('morning', seed, (st) => (st.position === 'A' ? 'go:L1' : 'go:C1'));
     expect(run.passedEventNodes.length).toBeGreaterThanOrEqual(2);
     expect(run.events.length).toBeGreaterThanOrEqual(1);
-    expect(run.state.log.filter((e) => e.kind === 'event')).toHaveLength(run.events.length);
+    expect(run.state.log.filter((e) => e.kind === 'event' || e.kind === 'office')).toHaveLength(run.events.length);
   });
 });
 
@@ -649,7 +651,7 @@ describe('save serialization and replay verification', () => {
       if (st.position === 'P') return opts.find((c) => c.id === 'ferry' && c.available)?.id ?? 'go:L4';
       if (st.position === 'J') return 'go:X';
       return opts.find((c) => c.id === 'air' && c.available)?.id ?? 'go:C2';
-    });
+    }, 'classic');
     expect(ferryAirWin.rolls).toEqual([3, 6, 2, 6]);
     expect(ferryAirWin.state.phase).toBe('won');
     expect(ferryAirWin.state.round).toBe(4);
@@ -664,7 +666,7 @@ describe('save serialization and replay verification', () => {
       if (st.position === 'A') return 'go:L1';
       if (st.position === 'J') return 'go:X';
       return opts.find((c) => c.id === 'air' && c.available)?.id ?? 'go:C2';
-    });
+    }, 'classic');
     expect(marshAirWin.rolls).toEqual([4, 5, 2, 6]);
     expect(marshAirWin.passedEventNodes).toEqual(['L1', 'L2']);
     expect(marshAirWin.events.map((e) => e.id)).toEqual(['marsh-mud']);
@@ -684,7 +686,7 @@ describe('save serialization and replay verification', () => {
         return 'go:L4';
       }
       return 'go:C1';
-    });
+    }, 'classic');
     expect(missedFerryAtZero.rolls).toEqual([3, 1, 3, 6, 4]);
     expect(missedFerryAtZero.state.boarded).toBe(false);
     expect(missedFerryAtZero.state.route).toContain('P');
@@ -692,7 +694,7 @@ describe('save serialization and replay verification', () => {
     expect(missedFerryAtZero.state.phase).toBe('won');
 
     // Golden Seed 4: morning / seed 299 -> marsh penalty + roll-1 min-1-step + round-6 C2 event confirmed before loss
-    const round6EventLoss = playGame('morning', 299, (st) => (st.position === 'A' ? 'go:L1' : 'go:C1'));
+    const round6EventLoss = playGame('morning', 299, (st) => (st.position === 'A' ? 'go:L1' : 'go:C1'), 'classic');
     expect(round6EventLoss.rolls).toEqual([2, 1, 1, 3, 2, 1]);
     expect(round6EventLoss.rolledOneWithPenalty).toBe(true);
     expect(round6EventLoss.round6EventSeen).toBe(true);

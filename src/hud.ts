@@ -1,5 +1,6 @@
 import { CanvasTexture, Mesh, MeshBasicMaterial, OrthographicCamera, PlaneGeometry, Scene, SRGBColorSpace } from 'three';
 import { NAMES, type Choice, type GameState, type NodeId, type Preset } from './game';
+import { isOfficeEvent } from './game/events';
 import type { OfflineState } from './platform';
 import type { Stage, Shot } from './scene/contracts';
 
@@ -335,6 +336,18 @@ export class Hud {
     const event = this.model.game.pending;
     if (!event) return;
     const width = Math.min(this.width - this.margin * 2, 422);
+    if (isOfficeEvent(event)) {
+      const lines = this.wrap(event.text, width - 32, 15, 730);
+      const height = 100 + lines.length * 20;
+      const x = (this.width - width) / 2;
+      const y = footer - height;
+      this.panel({ x, y, width, height });
+      this.text(event.title, x + 16, y + 25, 20, ink, 900, 'left', width - 32);
+      lines.forEach((line, i) => this.text(line, x + 16, y + 51 + i * 20, 15, '#395252', 730));
+      this.text(event.effectLabel, x + 16, footer - 33, 14, '#8b4931', 900, 'left', width - 120);
+      this.button('ack', '继续', { x: x + width - 94, y: footer - 55, width: 80, height: 44 }, 'gold', true);
+      return;
+    }
     const lines = this.wrap(event.text, width - 40, 15, 720, compact ? 2 : 3);
     const height = 153 + lines.length * 20;
     const x = this.width >= 1000 ? this.width - this.margin - width : (this.width - width) / 2;
@@ -363,7 +376,7 @@ export class Hud {
       this.text(line, this.width / 2, y + 90 + i * 17, 13, ink, 730, 'center');
     });
     if (!compact) {
-      const informative = [...game.log].reverse().find((entry) => entry.kind === 'air' || entry.kind === 'ferry' || entry.kind === 'event');
+      const informative = [...game.log].reverse().find((entry) => entry.kind !== 'roll' && entry.kind !== 'walk');
       const title = informative?.text ?? (won ? '最后一格走到了终点。' : `最后停在${NAMES[game.position]}。`);
       this.text(title, this.width / 2, y + 135, 13, '#4f5a4e', 760, 'center', width - 30);
     }

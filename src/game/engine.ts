@@ -6,6 +6,7 @@ import type {
   GameState,
   LandingEvent,
   PresetId,
+  Ruleset,
 } from './contracts';
 import {
   BOARD_EDGES,
@@ -17,10 +18,10 @@ import {
   isNodeId,
   isPresetId,
 } from './board';
-import { drawLandingEvent } from './events';
+import { drawLandingEvent, isOfficeEvent } from './events';
 import { normalizeSeed, rollDieForRound } from './rng';
 
-const STATE_KEYS = [
+const CLASSIC_SAVE_KEYS = [
   'preset',
   'seed',
   'phase',
@@ -37,6 +38,7 @@ const STATE_KEYS = [
   'log',
   'version',
 ] as const;
+const STATE_KEYS = [...CLASSIC_SAVE_KEYS, 'ruleset'] as const;
 
 const EVENT_KEYS = [
   'id',
@@ -52,7 +54,7 @@ const LOG_KEYS = ['round', 'text', 'kind'] as const;
 
 const MAX_REPLAY_VERSION = 64;
 
-export function createGame(preset: PresetId, seed: number): GameState {
+export function createGame(preset: PresetId, seed: number, ruleset: Ruleset = 'office'): GameState {
   getPreset(preset);
   return {
     preset,
@@ -70,6 +72,7 @@ export function createGame(preset: PresetId, seed: number): GameState {
     route: ['S'],
     log: [],
     version: 0,
+    ruleset,
   };
 }
 
@@ -375,15 +378,14 @@ export function dispatch(
   }
 
   // Priority 3: Stopped (remaining === 0) — draw and atomically settle landing event if present.
-  const eventDrawIndex = state.log.filter((entry) => entry.kind === 'event').length;
-  const event = drawLandingEvent(to, state.seed, eventDrawIndex);
+  const event = drawLandingEvent(to, state);
 
   if (event !== null) {
     const settledSupplies = Math.max(0, afterTravelSupplies + event.supplyDelta);
     const settledPenalty = state.penalty + event.nextPenalty;
     const eventLog: GameLog = {
       round: state.round,
-      kind: 'event',
+      kind: isOfficeEvent(event) ? 'office' : 'event',
       text: `${NAMES[to]}事件「${event.title}」：${event.effectLabel}`,
     };
 
@@ -441,7 +443,7 @@ export function dispatch(
 }
 
 export function serialize(state: GameState): string {
-  const snapshot: GameState = {
+  const snapshot: Omit<GameState, 'ruleset'> = {
     preset: state.preset,
     seed: state.seed,
     phase: state.phase,
@@ -458,7 +460,8 @@ export function serialize(state: GameState): string {
     log: cloneLog(state.log),
     version: state.version,
   };
-  return JSON.stringify(snapshot);
+  // Preserve the released save format while a classic voyage is still in progress.
+  return JSON.stringify(state.ruleset === 'classic' ? snapshot : { ...snapshot, ruleset: state.ruleset });
 }
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
@@ -512,9 +515,6 @@ function logsEqual(a: readonly GameLog[], b: unknown): boolean {
 }
 
 function statesEqual(replayed: GameState, candidate: Record<string, unknown>): boolean {
-  if (!hasExactKeys(candidate, STATE_KEYS)) {
-    return false;
-  }
   if (
     replayed.preset !== candidate.preset ||
     replayed.seed !== candidate.seed ||
@@ -554,7 +554,13 @@ export function restore(raw: string): GameState | null {
     return null;
   }
 
-  if (!isPlainRecord(parsed) || !hasExactKeys(parsed, STATE_KEYS)) {
+  if (!isPlainRecord(parsed)) return null;
+  let ruleset: Ruleset;
+  if (hasExactKeys(parsed, CLASSIC_SAVE_KEYS)) {
+    ruleset = 'classic';
+  } else if (hasExactKeys(parsed, STATE_KEYS) && parsed.ruleset === 'office') {
+    ruleset = parsed.ruleset;
+  } else {
     return null;
   }
 
@@ -590,7 +596,7 @@ export function restore(raw: string): GameState | null {
   }
 
   // Replay deterministically from initial state to verify every step, RNG roll, event, and cost.
-  let sim = createGame(parsed.preset, parsed.seed);
+  let sim = createGame(parsed.preset, parsed.seed, ruleset);
   let routeIndex = 1;
 
   while (sim.version < parsed.version) {

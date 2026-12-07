@@ -1,7 +1,7 @@
-import type { Choice, GameAction, GameState, PresetId } from '../../src/game/contracts';
+import type { Choice, GameAction, GameState, PresetId, Ruleset } from '../../src/game/contracts';
 
 export interface RulesModule {
-  createGame(preset: PresetId, seed: number): GameState;
+  createGame(preset: PresetId, seed: number, ruleset?: Ruleset): GameState;
   choices(state: GameState): readonly Choice[];
   dispatch(
     state: GameState,
@@ -25,6 +25,7 @@ export interface ReplayCheckpoint {
 export interface CheckpointOptions {
   maxSeed?: number;
   rules?: RulesModule;
+  ruleset?: Ruleset;
 }
 
 let loadedRules: Promise<RulesModule> | null = null;
@@ -98,8 +99,9 @@ function simulate(
   seed: number,
   predicate: (state: GameState) => boolean,
   policy: ReplayPolicy,
+  ruleset: Ruleset,
 ): GameState | null {
-  let state = rules.createGame(preset, seed);
+  let state = rules.createGame(preset, seed, ruleset);
   for (let step = 0; step < 100; step += 1) {
     if (predicate(state)) return state;
     if (state.phase === 'won' || state.phase === 'lost') return null;
@@ -145,7 +147,8 @@ async function findCheckpoint(
   const rules = options.rules ?? (await loadRules());
   const maxSeed = options.maxSeed ?? 50_000;
   for (let seed = 1; seed <= maxSeed; seed += 1) {
-    const state = simulate(rules, preset, seed, predicate, policy);
+    // Preserve original transport and special-event fixtures; new cases opt into office rules.
+    const state = simulate(rules, preset, seed, predicate, policy, options.ruleset ?? 'classic');
     if (!state) continue;
     return {
       key,

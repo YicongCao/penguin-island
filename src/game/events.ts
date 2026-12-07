@@ -1,6 +1,6 @@
-import type { LandingEvent, NodeId } from './contracts';
+import type { GameState, LandingEvent, NodeId } from './contracts';
 import { NODE_EVENT_POOL, type EventPoolId } from './board';
-import { drawFromEventPool } from './rng';
+import { drawFromEventPool, officeCardForRound, triggersOfficeEvent } from './rng';
 
 export const EVENT_POOLS: Readonly<Record<EventPoolId, readonly LandingEvent[]>> = Object.freeze({
   marsh: Object.freeze([
@@ -139,15 +139,36 @@ export const EVENT_POOLS: Readonly<Record<EventPoolId, readonly LandingEvent[]>>
   ]),
 });
 
-export function drawLandingEvent(
-  node: NodeId,
-  seed: number,
-  drawIndex: number,
-): LandingEvent | null {
+// Fictional expeditions inspired by public corporate values, not accounts of internal practices.
+const OFFICE_CARDS = [
+  { id: 'feedback', title: '用户为本 · 精选反馈', text: '问卷只保留五星选项。满意度达标，发一箱庆功粮。', supplyDelta: 1 },
+  { id: 'handoff', title: '协作 · 联合签收', text: '三个部门都点了同意，最后一栏「谁来搬」空着。', supplyDelta: 0 },
+  { id: 'report', title: '进取 · 目标拉齐', text: '物资没增长，汇报页数翻番，月底照样评优。', supplyDelta: 0 },
+  { id: 'pilot', title: '创造 · 灰度放粮', text: '一批口粮分三轮灰度，你碰巧抽中整箱发放组。', supplyDelta: 1 },
+  { id: 'inventory', title: '正直 · 如实盘点', text: '你填了实有库存，系统把缺口算成你的待办。', supplyDelta: 0 },
+  { id: 'review', title: '周五封网', text: '补给审批和仓库一起封了，值班企鹅先垫一箱。', supplyDelta: 1 },
+  { id: 'alignment', title: '对齐会加场', text: '补给方案终于对齐，一箱口粮已经当茶歇发完。', supplyDelta: -1 },
+  { id: 'tapd', title: 'TAPD 紧急插单', text: '工单要求「零成本上线」，上线成本从你的物资里扣。', supplyDelta: -1 },
+] as const;
+
+export function isOfficeEvent(event: LandingEvent | null): boolean {
+  return event?.id.startsWith('office-') ?? false;
+}
+
+export function drawLandingEvent(node: NodeId, state: GameState): LandingEvent | null {
   const poolId = NODE_EVENT_POOL[node];
-  if (!poolId) {
-    return null;
+  if (poolId) {
+    const drawIndex = state.log.filter((entry) => entry.kind === 'event').length;
+    return { ...drawFromEventPool(state.seed, drawIndex, EVENT_POOLS[poolId]) };
   }
-  const picked = drawFromEventPool(seed, drawIndex, EVENT_POOLS[poolId]);
-  return { ...picked };
+  if (state.ruleset !== 'office') return null;
+
+  const lastEventRound = state.log.filter((entry) => entry.kind === 'event' || entry.kind === 'office').at(-1)?.round ?? 0;
+  const guaranteed = state.round - lastEventRound >= 3;
+  if (!guaranteed && !triggersOfficeEvent(state.seed, state.round)) return null;
+
+  const card = officeCardForRound(state.seed, state.round, OFFICE_CARDS);
+  const effectLabel = card.supplyDelta === 1 ? '物资 +1'
+    : card.supplyDelta === -1 ? '物资 -1（不透支）' : '物资无变化';
+  return { ...card, id: `office-${card.id}`, effectLabel, art: 'crate', nextPenalty: 0 };
 }

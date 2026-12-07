@@ -4,6 +4,7 @@ export type Phase = 'roll' | 'move' | 'event' | 'won' | 'lost';
 export type Travel = 'walk' | 'ferry' | 'air';
 export type MoveId = `go:${NodeId}` | 'ferry' | 'air';
 export type GameAction = 'roll' | 'ack' | MoveId;
+export type Ruleset = 'classic' | 'office';
 export interface Preset { id: PresetId; name: string; ferryRound: number }
 export interface Choice {
   id: MoveId; to: NodeId; kind: Travel; label: string;
@@ -15,13 +16,13 @@ export interface LandingEvent {
   supplyDelta: number; nextPenalty: number;
 }
 export interface GameLog {
-  round: number; text: string; kind: 'roll' | Travel | 'event';
+  round: number; text: string; kind: 'roll' | Travel | 'event' | 'office';
 }
 export interface GameState {
   preset: PresetId; seed: number; phase: Phase; round: number; position: NodeId;
   rolled: number; remaining: number; supplies: number; hasAir: boolean; boarded: boolean;
   pending: LandingEvent | null; penalty: number; route: NodeId[]; log: GameLog[];
-  version: number;
+  version: number; ruleset: Ruleset;
 }
 export interface DispatchResult {
   state: GameState; travel?: { kind: Travel; from: NodeId; to: NodeId }; rolled?: number;

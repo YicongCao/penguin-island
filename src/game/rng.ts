@@ -1,5 +1,7 @@
 const DICE_STREAM_SALT = 0x243f6a88;
 const EVENT_STREAM_SALT = 0xb7e15162;
+const OFFICE_TRIGGER_SALT = 0x28aed2a6;
+const OFFICE_DECK_SALT = 0x9e3779b9;
 
 export function normalizeSeed(seed: number): number {
   if (!Number.isFinite(seed)) {
@@ -54,4 +56,18 @@ export function drawFromEventPool<T>(seed: number, drawIndex: number, pool: read
   const u = sampleStream(seed, EVENT_STREAM_SALT, drawIndex);
   const idx = Math.floor(u * pool.length);
   return pool[idx];
+}
+
+export function triggersOfficeEvent(seed: number, round: number): boolean {
+  return sampleStream(seed, OFFICE_TRIGGER_SALT, round - 1) < 0.4;
+}
+
+// Assign one distinct card to each round, including rounds that never draw it.
+export function officeCardForRound<T>(seed: number, round: number, deck: readonly T[]): T {
+  const rng = splitmix32(mix32(normalizeSeed(seed) ^ OFFICE_DECK_SALT));
+  const remaining = [...deck];
+  for (let i = 1; i < round; i += 1) {
+    remaining.splice(Math.floor(rng() * remaining.length), 1);
+  }
+  return remaining[Math.floor(rng() * remaining.length)];
 }

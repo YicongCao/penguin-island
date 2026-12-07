@@ -1,5 +1,6 @@
 import './style.css';
 import { choices, createGame, dispatch, NAMES, PRESETS, type GameAction, type GameState, type Preset, type PresetId } from './game';
+import { isOfficeEvent } from './game/events';
 import { createStage } from './scene';
 import type { Frame, Shot, Stage } from './scene/contracts';
 import { Hud, summarizeRoute, type Hit, type Screen, type UiAction, type UiPhase } from './hud';
@@ -13,6 +14,7 @@ const DURATION = { dice: 690, walk: 315, ferry: 960, air: 930 };
 const DICE_REVEAL = .78;
 const DICE_READ_MS = 180;
 const REDUCED_DICE_READ_MS = 300;
+const OFFICE_EVENT_READ_MS = 6_000;
 const DEFAULT_PRESET: PresetId = 'morning';
 
 function accessibleText(className: string, text: string) {
@@ -88,6 +90,9 @@ function launch(stage: Stage) {
   let animation: Animation | null = null;
   let fast = false;
   let actionAfter = 0;
+  let officeEventSince: number | undefined;
+  const resetOfficeEventTimer = () => { officeEventSince = undefined; };
+  document.addEventListener('visibilitychange', resetOfficeEventTimer);
   let choiceView: { key: string; since: number; points: ReturnType<Stage['project']>[]; ready: boolean } | null = null;
   let lastHotspots = '';
   let lastPublicState = '';
@@ -155,7 +160,7 @@ function launch(stage: Stage) {
     if (animation || now < actionAfter) return;
     if (id === 'start' && !active) begin(createGame(DEFAULT_PRESET, randomSeed()));
     else if (id === 'continue' && !active && hasSave) begin(game);
-    else if (id === 'retry' && getScreen() === 'result') begin(createGame(game.preset, game.seed));
+    else if (id === 'retry' && getScreen() === 'result') begin(createGame(game.preset, game.seed, game.ruleset));
     else if (id === 'chart' && getScreen() === 'result') {
       const index = PRESETS.findIndex((item) => item.id === game.preset);
       begin(createGame(PRESETS[(index + 1) % PRESETS.length].id, randomSeed()));
@@ -278,6 +283,15 @@ function launch(stage: Stage) {
         if (now - animation.revealedAt >= readingTime && (motion.reduced || elapsed >= animation.duration)) animation = null;
       }
     }
+    if (active && !animation && !document.hidden && !usingKeyboard && hover !== 'ack' && isOfficeEvent(game.pending)) {
+      officeEventSince ??= now;
+      if (now - officeEventSince >= OFFICE_EVENT_READ_MS) {
+        commit('ack', now);
+        resetOfficeEventTimer();
+      }
+    } else {
+      resetOfficeEventTimer();
+    }
     let options = active && game.phase === 'move' ? choices(game) : [];
     if (!animation && options.length === 1 && options[0].available) {
       commit(options[0].id, now);
@@ -343,6 +357,7 @@ function launch(stage: Stage) {
     if (closed) return;
     closed = true;
     cancelAnimationFrame(raf);
+    document.removeEventListener('visibilitychange', resetOfficeEventTimer);
     observer.disconnect(); stopOffline(); motion.dispose(); hud.dispose(); stage.dispose();
   }
   canvas.addEventListener('webglcontextlost', () => {

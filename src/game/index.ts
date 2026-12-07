@@ -10,6 +10,7 @@ export type {
   Phase,
   Preset,
   PresetId,
+  Ruleset,
   Travel,
 } from './contracts';
 
