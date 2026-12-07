@@ -118,8 +118,7 @@ export const RUNWAY_POSE = {
 } as const;
 
 export const FERRY_POSES = {
-  docked: { x: -1.75, y: -0.02, z: 2.54, angle: 1.13 },
-  moored: { x: -1.12, y: -0.02, z: 4.22, angle: 0.48 },
+  moored: { x: -1.03, y: -0.02, z: 4.1, angle: -2.87 },
+  docked: { x: -1.48, y: -0.02, z: 1.45, angle: 2.97 },
   departed: { x: -0.58, y: -0.02, z: 5.95, angle: 2.52 },
-  eastDrop: { x: -1.32, y: -0.02, z: 1.48, angle: 0.92 },
 } as const;

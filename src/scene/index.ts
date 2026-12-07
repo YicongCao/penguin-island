@@ -87,12 +87,16 @@ export function createStage(): Stage {
   const eventProps = buildEventProps(res);
   scene.add(penguin.root, ferry.root, plane.root, die.root, eventProps.root);
 
-  // Precomputed ferry crossing & airlift flight curves
-  const ferryCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(FERRY_POSES.docked.x, FERRY_POSES.docked.y, FERRY_POSES.docked.z),
-    new THREE.Vector3(-1.56, FERRY_POSES.docked.y, 2.02),
-    new THREE.Vector3(FERRY_POSES.eastDrop.x, FERRY_POSES.eastDrop.y, FERRY_POSES.eastDrop.z),
-  ]);
+  // Match both endpoint tangents to the saved poses, so boarding and unloading do not jump.
+  const { moored, docked } = FERRY_POSES;
+  const ferryStart = new THREE.Vector3(moored.x, moored.y, moored.z);
+  const ferryEnd = new THREE.Vector3(docked.x, docked.y, docked.z);
+  const ferryCurve = new THREE.CubicBezierCurve3(
+    ferryStart,
+    ferryStart.clone().addScaledVector(new THREE.Vector3(Math.sin(moored.angle), 0, Math.cos(moored.angle)), 1.05),
+    ferryEnd.clone().addScaledVector(new THREE.Vector3(Math.sin(docked.angle), 0, Math.cos(docked.angle)), -0.65),
+    ferryEnd,
+  );
 
   const runwayLiftoff = plane.parkedPosition
     .clone()
@@ -288,7 +292,7 @@ export function createStage(): Stage {
       const bobAmp = frame.ferry === 'docked' ? 0.025 : 0.018;
       ferry.hullGroup.position.y = reduced ? 0 : Math.sin(nowSec * 2.2) * bobAmp;
       ferry.hullGroup.rotation.z = reduced ? 0 : Math.sin(nowSec * 1.6) * 0.028;
-      ferry.wakeGroup.visible = frame.ferry === 'departed' || frame.ferry === 'docked';
+      ferry.wakeGroup.visible = frame.ferry === 'departed';
     }
 
     // Ferry funnel smoke animation
