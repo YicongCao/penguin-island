@@ -89,41 +89,34 @@ test('键盘：Tab 聚焦画布，Space 开始，Enter 掷骰，方向+Enter 选
   await seedCheckpoint(page, rollCheckpoint);
   await focusCanvasByTab(page);
   await page.keyboard.press('Enter');
-  let state = await waitForSnapshot(
+  const fork = await waitForSnapshot(
     page,
     (snapshot) => snapshot.position === 'A' && snapshot.phase === 'choice',
     'the keyboard roll to the A choice',
     30_000,
   );
-  expect(state.roll).toBeGreaterThanOrEqual(1);
-  expect(state.roll).toBeLessThanOrEqual(6);
-  const beforePosition = state.position;
+  expect(fork.roll).toBeGreaterThanOrEqual(1);
+  expect(fork.roll).toBeLessThanOrEqual(6);
 
-  let moved = false;
-  for (let attempt = 0; attempt < 5 && !moved; attempt += 1) {
-    await focusCanvasByTab(page);
-    await page.keyboard.press('ArrowRight');
-    await page.keyboard.press('Enter');
-    await page.waitForTimeout(250);
-    state = await readCanvas(page);
-    moved =
-      !state.animating &&
-      (state.position !== beforePosition ||
-        state.round > rollCheckpoint.state.round ||
-        state.screen === 'result');
-  }
-  expect(moved, 'keyboard selection must eventually confirm a movement action').toBe(true);
-  expect(state.screen === 'result' || state.position !== beforePosition).toBe(true);
-
-  const beforeView = await readCanvas(page);
-  await focusCanvasByTab(page);
-  await page.keyboard.press('v');
-  await page.waitForTimeout(250);
-  const afterView = await readCanvas(page);
-  expect(afterView.screen).toBe(beforeView.screen);
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Enter');
+  const beforeView = await waitForSnapshot(
+    page,
+    (snapshot) => snapshot.position !== fork.position && !snapshot.animating,
+    'a single keyboard confirmation to move the pawn',
+  );
   const viewBefore = actionById(beforeView, 'view')?.label;
-  const viewAfter = actionById(afterView, 'view')?.label;
-  if (viewBefore && viewAfter) expect(viewAfter).not.toBe(viewBefore);
+  expect(viewBefore).toBeTruthy();
+  await page.keyboard.press('v');
+  const afterView = await waitForSnapshot(
+    page,
+    (snapshot) => {
+      const label = actionById(snapshot, 'view')?.label;
+      return Boolean(label && label !== viewBefore);
+    },
+    'the V shortcut to change the displayed view',
+  );
+  expect(afterView.screen).toBe(beforeView.screen);
 });
 
 test('快速双击掷骰只产生一个结果', async ({ page }) => {
