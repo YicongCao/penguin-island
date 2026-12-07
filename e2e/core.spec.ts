@@ -166,7 +166,8 @@ test('从菜单连续玩到结算：不卡在骰点、事件或岔路', async ({
   expect(menu.screen).toBe('menu');
   await clickAction(page, 'start');
 
-  const state = await playToResult(page);
+  await playToResult(page);
+  const state = await waitForAction(page, 'retry');
   expect(state.screen).toBe('result');
   expect(['won', 'lost']).toContain(state.phase);
   expect(state.round).toBeGreaterThanOrEqual(1);
@@ -446,6 +447,7 @@ test('失败边界：第六轮结束仍未到 I，重试回到同一开局', asy
       30_000,
     );
   }
+  state = await waitForAction(page, 'retry');
   expect(state.round).toBe(6);
   expect(state.position).not.toBe('I');
   expect(state.supplies).toBeGreaterThanOrEqual(0);
