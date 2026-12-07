@@ -10,6 +10,9 @@ const BUTTON_GUARD_MS = 255;
 const CHOICE_STILL_MS = 90;
 const CHOICE_DRIFT_PX = 2;
 const DURATION = { dice: 690, walk: 315, ferry: 960, air: 930 };
+const DICE_REVEAL = .78;
+const DICE_READ_MS = 180;
+const REDUCED_DICE_READ_MS = 300;
 const DEFAULT_PRESET: PresetId = 'morning';
 
 function accessibleText(className: string, text: string) {
@@ -49,6 +52,7 @@ interface Animation {
   duration: number;
   travel?: Omit<NonNullable<Frame['travel']>, 'progress'>;
   value?: number;
+  revealedAt?: number;
 }
 
 function launch(stage: Stage) {
@@ -91,7 +95,7 @@ function launch(stage: Stage) {
   let closed = false;
 
   const motion = motionPreference(() => {
-    if (motion.reduced) animation = null;
+    if (motion.reduced && animation?.travel) animation = null;
     if (motion.system && focus === 'motion') focus = null;
   });
   const stopOffline = prepareOffline((status) => { offline = status; });
@@ -136,7 +140,7 @@ function launch(stage: Stage) {
     if (result.travel) {
       animation = { start: now, duration: motion.reduced || fast ? 62 : DURATION[result.travel.kind], travel: result.travel };
     } else if (result.rolled !== undefined) {
-      animation = { start: now, duration: motion.reduced ? 94 : DURATION.dice, value: result.rolled };
+      animation = { start: now, duration: DURATION.dice, value: result.rolled };
     }
     focus = null;
     return true;
@@ -263,7 +267,17 @@ function launch(stage: Stage) {
 
   function frame(now: number) {
     if (closed) return;
-    if (animation && now >= animation.start + animation.duration) animation = null;
+    if (animation) {
+      const elapsed = now - animation.start;
+      if (animation.value === undefined) {
+        if (elapsed >= animation.duration) animation = null;
+      } else if (motion.reduced || elapsed >= animation.duration * DICE_REVEAL) {
+        // A slow frame can skip the roll animation, but not the readable result.
+        animation.revealedAt ??= now;
+        const readingTime = motion.reduced ? REDUCED_DICE_READ_MS : DICE_READ_MS;
+        if (now - animation.revealedAt >= readingTime && (motion.reduced || elapsed >= animation.duration)) animation = null;
+      }
+    }
     let options = active && game.phase === 'move' ? choices(game) : [];
     if (!animation && options.length === 1 && options[0].available) {
       commit(options[0].id, now);
@@ -275,7 +289,9 @@ function launch(stage: Stage) {
     const choosing = active && !firing && screen === 'game' && options.length > 1;
     shot = override ?? (screen === 'menu' || (screen === 'game' && game.round === 1 && game.position === 'S' && !animation) ? 'overview' : 'follow');
     const preset = getPreset();
-    const progress = animation && !motion.reduced ? Math.max(0, Math.min(1, (now - animation.start) / animation.duration)) : 1;
+    const progress = animation && !motion.reduced
+      ? Math.min(1, Math.max(animation.revealedAt !== undefined ? DICE_REVEAL : 0, (now - animation.start) / animation.duration))
+      : 1;
     const stageFrame: Frame = {
       now, shot, position: screen === 'menu' ? 'S' : game.position,
       highlights: choosing ? options.filter((choice) => choice.available).map((choice) => choice.to) : [],
@@ -293,7 +309,7 @@ function launch(stage: Stage) {
       : firing ? 'move' : game.phase;
     clicks = hud.draw({
       game, preset, screen, phase, shot, hasSave,
-      showingRoll: progress >= .78 ? animation?.value ?? null : null,
+      showingRoll: animation?.revealedAt !== undefined ? animation.value ?? null : null,
       rolling: animation?.value !== undefined, moving: firing, locked, canSkip: firing && !fast,
       reduced: motion.reduced, systemReduced: motion.system, offline, notice,
       options: phase === 'choice' ? options : [], focus: usingKeyboard ? focus : null, hover,
